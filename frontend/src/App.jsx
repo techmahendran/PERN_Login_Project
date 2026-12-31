@@ -15,7 +15,7 @@ import Register from "./pages/Register";
 import NotFound from "./components/NotFound";
 
 // Axios configuration
-axios.defaults.baseURL = "http://localhost:5000";
+axios.defaults.baseURL = import.meta.env.VITE_API_URL;
 axios.defaults.withCredentials = true;
 
 function App() {
