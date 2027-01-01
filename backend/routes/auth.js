@@ -20,7 +20,7 @@ const cookieOptions = {
 // Generate JWT token
 const generateToken = (user) => {
   if (!process.env.JWT_SECRET) {
-    throw new Error("JWT_SECRET is missing in .env");
+    throw new Error("JWT_SECRET is missing");
   }
 
   return jwt.sign(
@@ -35,7 +35,9 @@ const generateToken = (user) => {
   );
 };
 
-// Register API
+// ==============================
+// REGISTER API
+// ==============================
 router.post("/register", async (req, res) => {
   try {
     const { name, email, password } = req.body;
@@ -57,17 +59,24 @@ router.post("/register", async (req, res) => {
       });
     }
 
+    const normalizedName = name.trim();
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (!normalizedName || !normalizedEmail) {
+      return res.status(400).json({
+        message: "Name and email cannot be empty",
+      });
+    }
+
     if (password.length < 6) {
       return res.status(400).json({
         message: "Password must be at least 6 characters",
       });
     }
 
-    const normalizedEmail = email.trim().toLowerCase();
-
     // Check existing user
     const userExists = await pool.query(
-      "SELECT id FROM users WHERE email = $1",
+      "SELECT id FROM public.users WHERE email = $1",
       [normalizedEmail],
     );
 
@@ -82,15 +91,15 @@ router.post("/register", async (req, res) => {
 
     // Insert user
     const newUser = await pool.query(
-      `INSERT INTO users (name, email, password)
+      `INSERT INTO public.users (name, email, password)
        VALUES ($1, $2, $3)
        RETURNING id, name, email, created_at`,
-      [name.trim(), normalizedEmail, hashedPassword],
+      [normalizedName, normalizedEmail, hashedPassword],
     );
 
     const user = newUser.rows[0];
 
-    // Generate token
+    // Generate JWT
     const token = generateToken(user);
 
     // Set authentication cookie
@@ -120,7 +129,9 @@ router.post("/register", async (req, res) => {
   }
 });
 
-// Login API
+// ==============================
+// LOGIN API
+// ==============================
 router.post("/login", async (req, res) => {
   try {
     const { email, password } = req.body;
@@ -142,7 +153,9 @@ router.post("/login", async (req, res) => {
 
     // Find user
     const result = await pool.query(
-      "SELECT id, name, email, password FROM users WHERE email = $1",
+      `SELECT id, name, email, password
+       FROM public.users
+       WHERE email = $1`,
       [normalizedEmail],
     );
 
@@ -163,13 +176,12 @@ router.post("/login", async (req, res) => {
       });
     }
 
-    // Generate token
+    // Generate JWT
     const token = generateToken(userData);
 
-    // Set cookie
+    // Set authentication cookie
     res.cookie("token", token, cookieOptions);
 
-    // Send ONE response only
     return res.status(200).json({
       message: "Login successful",
       user: {
@@ -187,7 +199,9 @@ router.post("/login", async (req, res) => {
   }
 });
 
-// Get logged-in user profile
+// ==============================
+// GET LOGGED-IN USER
+// ==============================
 router.get("/me", protect, (req, res) => {
   return res.status(200).json({
     message: "User profile fetched successfully",
@@ -195,12 +209,14 @@ router.get("/me", protect, (req, res) => {
   });
 });
 
-// Logout API
+// ==============================
+// LOGOUT API
+// ==============================
 router.post("/logout", (req, res) => {
   res.clearCookie("token", {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "strict",
+    secure: isProduction,
+    sameSite: isProduction ? "none" : "strict",
     path: "/",
   });
 
